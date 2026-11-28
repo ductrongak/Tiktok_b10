@@ -89,6 +89,10 @@ function build(i){
  vid.addEventListener('waiting',function(){s.className=s.className.replace(' wait','')+' wait'});
  vid.addEventListener('playing',function(){s.className=s.className.replace(' wait','')});
  vid.addEventListener('canplay',function(){s.className=s.className.replace(' wait','')});
+ vid.addEventListener('error',function(){
+  s.className=s.className.replace(' wait','');
+  var c=s.querySelector('.cap'),e=vid.error?vid.error.code:'?';
+  c.style.color='#ff9f0a';c.textContent='Không tải được video (mã lỗi '+e+'). 1=bị hủy, 2=lỗi mạng, 3=giải mã lỗi, 4=định dạng/link không hỗ trợ.'});
  var o={el:s,vid:vid,liked:false,lk:s.querySelector('.lk'),cnt:s.querySelectorAll('.cnt')[0],likes:v.likes,loaded:false};
  o.lk.addEventListener('click',function(e){e.stopPropagation();toggleLike(o)});
  return o}
