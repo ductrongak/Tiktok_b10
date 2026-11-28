@@ -1,0 +1,6 @@
+CACHE MANIFEST
+# v1 - tăng số này mỗi khi sửa index.html để Passport tải bản mới
+index.html
+
+NETWORK:
+*
