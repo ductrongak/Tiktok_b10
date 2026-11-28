@@ -54,7 +54,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:#000;color:#fff;font
 </head>
 <body>
 <div id="app"><div id="track"></div><div id="tabs"><span>Theo dõi</span><span class="a">Dành cho bạn</span></div></div>
-<div id="splash"><div class="logo"></div><h1>Passport Reels</h1><p>Vuốt lên để xem tiếp · Chạm đúp để thả tim</p><div class="go" id="go">Bắt đầu</div><p id="st" style="margin-top:22px;font-size:14px;opacity:.6;padding:0 6%">Phiên bản 8 · đa nguồn</p></div>
+<div id="splash"><div class="logo"></div><h1>Passport Reels</h1><p>Vuốt lên để xem tiếp · Chạm đúp để thả tim</p><div class="go" id="go">Bắt đầu</div><p id="st" style="margin-top:22px;font-size:14px;opacity:.6;padding:0 6%">Phiên bản 9 · tải nhanh</p></div>
 <script src="videos.js"></script>
 <script>
 (function(){
@@ -122,7 +122,7 @@ function say(t){var e=document.getElementById('st');if(e)e.textContent=t}
 function clean(t){return String(t||'user').replace(/\s+/g,'').toLowerCase()}
 function shuffle(a){for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=a[i];a[i]=a[j];a[j]=t}return a}
 function get(url,headers,ok,fail){
- var x=new XMLHttpRequest();x.open('GET',url,true);x.timeout=12000;
+ var x=new XMLHttpRequest();x.open('GET',url,true);x.timeout=8000;
  for(var h in headers){if(headers.hasOwnProperty(h))x.setRequestHeader(h,headers[h])}
  x.onreadystatechange=function(){
   if(x.readyState!==4)return;
@@ -149,29 +149,28 @@ function srcPexels(pg,done){
     if(f)out.push({src:f.link,user:'@'+clean(v.user&&v.user.name||'pexels'),cap:titleOf(v.url)+' #'+clean(q),likes:500+(v.id%90000)})}
    done(out)},
   function(e){errs.push('Pexels '+e+(/401|403/.test(e)?' (kiểm tra PEXELS_KEY)':''));done([])})}
-/* Nguồn 2: PeerTube (không cần khóa, nhiều máy chủ) */
-function srcPeerTube(pg,done){
- var out=[],hosts=CFG.hosts,pending=hosts.length,sorts=['-trending','-publishedAt','-hot'],
-  sort=sorts[(pg-1)%3],start=Math.floor((pg-1)/3)*8;
- function fin(){if(--pending===0)done(out)}
- for(var i=0;i<hosts.length;i++){(function(h){
-  get('https://'+h+'/api/v1/videos?sort='+sort+'&count=8&start='+start+'&nsfw=false&hasWebVideoFiles=true&isLive=false',{},
-   function(d){
-    var list=d.data||[],left=list.length;
-    if(!left){fin();return}
-    for(var j=0;j<list.length;j++){(function(v){
-     get('https://'+h+'/api/v1/videos/'+v.uuid,{},
-      function(det){
-       var fs=det.webVideoFiles||det.files||[],best=null;
-       for(var k=0;k<fs.length;k++){var f=fs[k],res=(f.resolution&&f.resolution.id)||0;
-        if(!f.fileUrl||res>720)continue;if(!best||res>best.res)best={url:f.fileUrl,res:res}}
-       if(best)out.push({src:best.url,user:'@'+clean(v.channel&&v.channel.name||v.account&&v.account.name||h),cap:String(v.name||'').substr(0,90)+' #peertube',likes:v.views||0});
-       if(--left===0)fin()},
-      function(){if(--left===0)fin()})
-    })(list[j])}},
-   function(e){errs.push(h+' '+e);fin()})
- })(hosts[i])}
- if(!hosts.length)done(out)}
+/* Nguồn 2: PeerTube (không cần khóa), mỗi máy chủ chạy riêng để cái nào xong trước hiện trước */
+function srcPeerTube(h,pg,done){
+ var out=[],sorts=['-trending','-publishedAt','-hot'],sort=sorts[(pg-1)%3],start=Math.floor((pg-1)/3)*5;
+ get('https://'+h+'/api/v1/videos?sort='+sort+'&count=5&start='+start+'&nsfw=false&hasWebVideoFiles=true&isLive=false',{},
+  function(d){
+   var list=d.data||[],left=list.length;
+   if(!left){done(out);return}
+   function one(){if(--left===0)done(out)}
+   for(var j=0;j<list.length;j++){(function(v){
+    get('https://'+h+'/api/v1/videos/'+v.uuid,{},
+     function(det){
+      var fs=det.webVideoFiles||det.files||[],best=null,low=null;
+      for(var k=0;k<fs.length;k++){var f=fs[k],res=(f.resolution&&f.resolution.id)||0;
+       if(!f.fileUrl)continue;
+       if(res<=480&&(!best||res>best.res))best={url:f.fileUrl,res:res};
+       if(!low||res<low.res)low={url:f.fileUrl,res:res}}
+      best=best||low;
+      if(best)out.push({src:best.url,user:'@'+clean(v.channel&&v.channel.name||v.account&&v.account.name||h),cap:String(v.name||'').substr(0,90)+' #peertube',likes:v.views||0});
+      one()},
+     function(){one()})
+   })(list[j])}},
+  function(e){errs.push(h+' '+e);done(out)})}
 /* Nguồn 3: NASA (không cần khóa) */
 function srcNasa(pg,done){
  var out=[],q=['space','earth','moon','mars','rocket','astronaut'][(pg-1)%6],p=Math.floor((pg-1)/6)+1;
@@ -192,15 +191,17 @@ function srcNasa(pg,done){
   function(e){errs.push('NASA '+e);done(out)})}
 function loadMore(cb){
  if(busy)return;
- var jobs=[];
+ var jobs=[],i;
  if(CFG.pexels)jobs.push(srcPexels);
- if(CFG.hosts.length)jobs.push(srcPeerTube);
+ for(i=0;i<CFG.hosts.length;i++){(function(h){jobs.push(function(pg,done){srcPeerTube(h,pg,done)})})(CFG.hosts[i])}
  if(CFG.nasa)jobs.push(srcNasa);
  if(!jobs.length){if(cb)cb();return}
  busy=true;page++;errs=[];
- var left=jobs.length,all=[];
- function finish(){busy=false;shuffle(all);if(all.length)addVideos(all);if(cb)cb()}
- for(var i=0;i<jobs.length;i++){jobs[i](page,function(list){all=all.concat(list);if(--left===0)finish()})}}
+ var left=jobs.length,fired=false;
+ for(i=0;i<jobs.length;i++){jobs[i](page,function(list){
+  shuffle(list);if(list.length)addVideos(list);
+  if(--left===0)busy=false;
+  if(cb&&(left===0||(!fired&&n>0))){if(n>0)fired=true;cb()}})}}
 (function(){base=VIDEOS.slice();VIDEOS.length=0;n=0;
  say('Đang kết nối các nguồn video...');
  loadMore(function(){
